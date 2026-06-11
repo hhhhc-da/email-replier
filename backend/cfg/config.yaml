@@ -1,0 +1,21 @@
+email:
+  protocol: imap
+  imap:
+    host: imap.163.com
+    port: 993
+    username: zhengbindesu@163.com
+    password: GHNmZbRFJ3Ehbw25
+    ssl: true
+  smtp:
+    host: smtp.163.com
+    port: 465
+    username: zhengbindesu@163.com
+    password: GHNmZbRFJ3Ehbw25
+    ssl: true
+
+storage:
+  json_file: emails.json
+
+api:
+  host: 0.0.0.0
+  port: 8080
