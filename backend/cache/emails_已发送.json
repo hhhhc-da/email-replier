@@ -1,1 +1,13 @@
-[]
+[
+  {
+    "id": "1",
+    "subject": "Re: a",
+    "from": "zhengbindesu@163.com",
+    "to": "zhengbindesu@163.com",
+    "date": "Mon, 29 Jun 2026 17:19:47 +0800 (CST)",
+    "body_plain": "您好：\n\n非常抱歉给您带来了不好的体验。\n\n我们已收到您的反馈，并确认您将我们的邮件标记为骚扰邮件。对于由此给您带来的困扰，我们深表歉意。\n\n基于您的明确表态，我们已将您的联系方式从所有主动发送邮件的列表中移除，并确保今后不会再向您发送任何类似的邮件。同时，我们需要郑重地提醒，如果您仍继续收到任何来自我方地址的营销或通知类邮件，请务必再次告知，我们将立即核查并彻底阻断。\n\n我们坚决拒绝并停止一切可能构成骚扰的沟通行为，并感谢您的直接反馈，这有助于我们及时纠正不当行为。\n\n感谢您的理解与支持！\n",
+    "body_html": "",
+    "body_raw": "Received: from nanoka-pc.tailf47472.ts.net (unknown [])\r\n\tby gzsmtp2 (Coremail) with SMTP id PSgvCgBH5ACxOEJqVjtMEQ--.17720S2;\r\n\tMon, 29 Jun 2026 17:19:47 +0800 (CST)\r\nFrom: zhengbindesu@163.com\r\nTo: zhengbindesu@163.com\r\nSubject: Re: a\r\nContent-Type: text/plain; charset=\"utf-8\"\r\nContent-Transfer-Encoding: base64\r\nMIME-Version: 1.0\r\nX-CM-TRANSID:PSgvCgBH5ACxOEJqVjtMEQ--.17720S2\r\nMessage-Id:<6A4238B3.144E52.02854@m16.mail.163.com>\r\nX-Coremail-Antispam: 1Uf129KBjDUn29KB7ZKAUJUUUUU529EdanIXcx71UUUUU7v73\r\n\tVFW2AGmfu7bjvjm3AaLaJ3UbIYCTnIWIevJa73UjIFyTuYvjfUxsqXDUUUU\r\nX-Originating-IP: [123.150.116.17]\r\nDate: Mon, 29 Jun 2026 17:19:47 +0800 (CST)\r\n\r\n5oKo5aW977yaCgrpnZ7luLjmirHmrYnnu5nmgqjluKbmnaXkuobkuI3lpb3nmoTkvZPpqozjgIIK\r\nCuaIkeS7rOW3suaUtuWIsOaCqOeahOWPjemmiO+8jOW5tuehruiupOaCqOWwhuaIkeS7rOeahOmC\r\nruS7tuagh+iusOS4uumqmuaJsOmCruS7tuOAguWvueS6jueUseatpOe7meaCqOW4puadpeeahOWb\r\nsOaJsO+8jOaIkeS7rOa3seihqOatieaEj+OAggoK5Z+65LqO5oKo55qE5piO56Gu6KGo5oCB77yM\r\n5oiR5Lus5bey5bCG5oKo55qE6IGU57O75pa55byP5LuO5omA5pyJ5Li75Yqo5Y+R6YCB6YKu5Lu2\r\n55qE5YiX6KGo5Lit56e76Zmk77yM5bm256Gu5L+d5LuK5ZCO5LiN5Lya5YaN5ZCR5oKo5Y+R6YCB\r\n5Lu75L2V57G75Ly855qE6YKu5Lu244CC5ZCM5pe277yM5oiR5Lus6ZyA6KaB6YOR6YeN5Zyw5o+Q\r\n6YaS77yM5aaC5p6c5oKo5LuN57un57ut5pS25Yiw5Lu75L2V5p2l6Ieq5oiR5pa55Zyw5Z2A55qE\r\n6JCl6ZSA5oiW6YCa55+l57G76YKu5Lu277yM6K+35Yqh5b+F5YaN5qyh5ZGK55+l77yM5oiR5Lus\r\n5bCG56uL5Y2z5qC45p+l5bm25b275bqV6Zi75pat44CCCgrmiJHku6zlnZrlhrPmi5Lnu53lubbl\r\ngZzmraLkuIDliIflj6/og73mnoTmiJDpqprmibDnmoTmsp/pgJrooYzkuLrvvIzlubbmhJ/osKLm\r\ngqjnmoTnm7TmjqXlj43ppojvvIzov5nmnInliqnkuo7miJHku6zlj4rml7bnuqDmraPkuI3lvZPo\r\noYzkuLrjgIIKCuaEn+iwouaCqOeahOeQhuino+S4juaUr+aMge+8gQo=\r\n",
+    "fetched_at": "2026-06-29T17:19:55.726906"
+  }
+]

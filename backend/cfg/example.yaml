@@ -1,0 +1,28 @@
+email:
+  protocol: imap
+  imap:
+    host: imap.163.com
+    port: 993
+    username: aaa@163.com
+    password: 这里填写你的TOKEN
+    ssl: true
+  smtp:
+    host: smtp.163.com
+    port: 465
+    username: aaa@163.com
+    password: 这里填写你的TOKEN
+    ssl: true
+
+storage:
+  json_file: emails.json
+
+ai:
+  base_url: https://api.deepseek.com/anthropic
+  api_key: 这里填写你的API-KEY
+  model: deepseek-v4-pro
+  temperature: 0.7
+  max_tokens: 4096
+
+api:
+  host: 0.0.0.0
+  port: 8080

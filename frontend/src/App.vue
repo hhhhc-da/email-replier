@@ -1,8 +1,7 @@
 <script setup>
 import { ref, onMounted, computed, watch } from 'vue'
 import Replier from './Replier.vue'
-
-const API_BASE = 'http://localhost:8080'
+import { fetchFolders as apiFetchFolders, fetchEmails as apiFetchEmails, fetchNewEmails as apiFetchNewEmails } from './api.js'
 
 const folders = ref([])
 const folderMap = ref({})
@@ -35,8 +34,7 @@ watch(hasReplierContent, (hasContent) => {
 
 const fetchFolders = async () => {
   try {
-    const response = await fetch(`${API_BASE}/folders`)
-    const data = await response.json()
+    const data = await apiFetchFolders()
     folders.value = data.folders
     folderMap.value = data.folder_map
   } catch (error) {
@@ -47,8 +45,7 @@ const fetchFolders = async () => {
 const loadEmails = async (folder = 'INBOX') => {
   loadingEmails.value = true
   try {
-    const response = await fetch(`${API_BASE}/emails?folder=${encodeURIComponent(folder)}`)
-    const data = await response.json()
+    const data = await apiFetchEmails(folder)
     emails.value = data.emails || []
   } catch (error) {
     console.error('Failed to load emails:', error)
@@ -61,10 +58,7 @@ const loadEmails = async (folder = 'INBOX') => {
 const fetchEmails = async (limit = 50) => {
   fetchingEmails.value = true
   try {
-    const response = await fetch(`${API_BASE}/emails/fetch?limit=${limit}`, {
-      method: 'POST'
-    })
-    await response.json()
+    await apiFetchNewEmails(limit)
     await loadEmails(selectedFolder.value)
   } catch (error) {
     console.error('Failed to fetch emails:', error)

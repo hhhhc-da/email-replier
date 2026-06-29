@@ -3,7 +3,8 @@ import json
 import os
 from fastapi import FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
-from typing import Dict, List, Any
+from pydantic import BaseModel
+from typing import Dict, List, Any, Optional
 from datetime import datetime
 import imaplib
 import email
@@ -11,6 +12,7 @@ from email.header import decode_header
 import smtplib
 import re
 import base64
+from ai_service import summarize_and_polish, generate_reply
 
 app = FastAPI()
 
@@ -317,6 +319,35 @@ async def send_email(to: str, subject: str, body: str):
         return {'message': 'Email sent successfully'}
     except Exception as e:
         raise HTTPException(status_code=500, detail=f'SMTP error: {str(e)}')
+
+# ==================== AI 路由 ====================
+
+class SummarizeRequest(BaseModel):
+    raw_email: str
+    user_hint: str = ""
+
+class GenerateReplyRequest(BaseModel):
+    template_content: str
+    skill_prompt: str
+    additional_prompt: str
+
+@app.post('/ai/summarize-and-polish')
+async def ai_summarize_and_polish(req: SummarizeRequest):
+    """总结邮件并润色为 skill 提示词"""
+    try:
+        result = await summarize_and_polish(req.raw_email, req.user_hint)
+        return result
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f'AI error: {str(e)}')
+
+@app.post('/ai/generate-reply')
+async def ai_generate_reply(req: GenerateReplyRequest):
+    """根据模板和提示词生成邮件回复"""
+    try:
+        reply_content = await generate_reply(req.template_content, req.skill_prompt, req.additional_prompt)
+        return {"reply_content": reply_content}
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f'AI error: {str(e)}')
 
 if __name__ == '__main__':
     import uvicorn

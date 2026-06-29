@@ -1,5 +1,6 @@
 <script setup>
 import { ref, computed, watch, onMounted, onUnmounted, nextTick } from 'vue'
+import { summarizeAndPolish, generateReply, sendEmail } from './api.js'
 
 // 完整的全局状态
 const state = ref({
@@ -39,6 +40,8 @@ const autoGeneratePrompt = ref(true)
 const summaryLoading = ref(false)
 const summaryReady = ref(false)
 const llmHint = ref('') // 大模型提示词
+const summaryError = ref('')
+const polishedSkill = ref('') // 润色后的 skill 提示词，存入内存
 
 // ==================== Replacer 模块状态 ====================
 const templates = [
@@ -48,7 +51,9 @@ const templates = [
 ]
 const selectedTemplate = ref('customer')
 const mailDraft = ref('')
-const replacerPrompt = ref('') // Replacer 的 AI 提示词
+const replacerPrompt = ref('') // Replacer 的 AI 提示词（需要合并的新提示词）
+const replacerLoading = ref(false)
+const replacerError = ref('')
 
 // ==================== Sender 模块状态 ====================
 const recipient = ref('')
@@ -56,6 +61,7 @@ const subject = ref('')
 const senderViewMode = ref('pretty') // 'pretty' | 'raw'
 const isFullscreen = ref(false)
 const isFallbackFullscreen = ref(false)
+const senderSending = ref(false)
 const previewContainer = ref(null)
 
 // ==================== 清空功能 ====================
@@ -63,10 +69,13 @@ const clearReplier = () => {
   summaryRawInput.value = ''
   summaryResult.value = ''
   summaryPrompt.value = ''
+  polishedSkill.value = ''
+  summaryError.value = ''
   llmHint.value = ''
   summaryReady.value = false
   mailDraft.value = ''
   replacerPrompt.value = ''
+  replacerError.value = ''
   recipient.value = ''
   subject.value = ''
   state.value.summary.summaryText = ''
@@ -79,37 +88,31 @@ const clearReplier = () => {
 // ==================== Summary 模块逻辑 ====================
 const doSummary = async () => {
   if (!summaryRawInput.value.trim()) return
-  
+
   summaryLoading.value = true
   summaryReady.value = false
-  
-  // 模拟 AI 处理延迟
-  await new Promise(resolve => setTimeout(resolve, 1000))
-  
-  // 模拟总结逻辑：简单提取关键词 + 压缩
-  const text = summaryRawInput.value
-  const words = text.split(/\s+/).slice(0, 20).join(' ')
-  summaryResult.value = `【摘要】\n${words}\n\n（全文共 ${text.length} 字）`
-  
-  // 生成提示词，包含 LLM 提示
-  let fullPrompt = ''
-  if (llmHint.value.trim()) {
-    fullPrompt = llmHint.value + '\n\n'
+  summaryError.value = ''
+
+  try {
+    const data = await summarizeAndPolish(summaryRawInput.value, llmHint.value)
+
+    summaryResult.value = data.summary || '总结生成失败'
+
+    // 润色后的 skill 提示词：存入内存 + 显示
+    polishedSkill.value = data.polished_skill || data.summary || ''
+    summaryPrompt.value = polishedSkill.value
+
+    // 更新全局状态
+    state.value.summary.summaryText = summaryResult.value
+    state.value.summary.promptText = polishedSkill.value
+
+    summaryReady.value = true
+  } catch (error) {
+    summaryError.value = 'AI 处理失败: ' + error.message
+    summaryReady.value = false
+  } finally {
+    summaryLoading.value = false
   }
-  
-  if (autoGeneratePrompt.value) {
-    fullPrompt += `请根据以下要点回复邮件：\n${summaryResult.value}`
-    summaryPrompt.value = fullPrompt
-  } else {
-    summaryPrompt.value = llmHint.value || '未生成提示词'
-  }
-  
-  // 更新全局状态
-  state.value.summary.summaryText = summaryResult.value
-  state.value.summary.promptText = autoGeneratePrompt.value ? summaryPrompt.value : (llmHint.value || '')
-  
-  summaryLoading.value = false
-  summaryReady.value = true
 }
 
 const passToReplacer = () => {
@@ -149,17 +152,43 @@ const fillTemplate = () => {
   updateMailBody()
 }
 
-// AI 生成补充内容
+// AI 生成回复：模板 + skill 提示词 + 新提示词 → Deepseek → 草稿
 const generateReplacerContent = async () => {
   if (!replacerPrompt.value.trim()) return
-  
-  // 模拟 AI 生成
-  await new Promise(resolve => setTimeout(resolve, 800))
-  
-  const generatedContent = `【AI 补充】\n${replacerPrompt.value}\n\n这是根据提示词生成的补充内容...`
-  
-  mailDraft.value = mailDraft.value + '\n\n' + generatedContent
-  updateMailBody()
+
+  replacerLoading.value = true
+  replacerError.value = ''
+
+  // 获取当前模板内容（已填充占位符）
+  const template = templates.find(t => t.id === selectedTemplate.value)
+  if (!template) {
+    replacerError.value = '请先选择模板'
+    replacerLoading.value = false
+    return
+  }
+
+  // 先填充模板
+  let filledTemplate = template.content
+  const summary = state.value.summary.summaryText || ''
+  const prompt = state.value.summary.promptText || ''
+  filledTemplate = filledTemplate.replace(/\{\{summary\}\}/g, summary)
+  filledTemplate = filledTemplate.replace(/\{\{prompt\}\}/g, prompt)
+
+  try {
+    const data = await generateReply(
+      filledTemplate,
+      state.value.summary.promptText || polishedSkill.value || '',
+      replacerPrompt.value
+    )
+
+    // AI 返回的完整邮件直接覆盖草稿
+    mailDraft.value = data.reply_content || ''
+    updateMailBody()
+  } catch (error) {
+    replacerError.value = 'AI 生成失败: ' + error.message
+  } finally {
+    replacerLoading.value = false
+  }
 }
 
 // 当模板变化时自动填充
@@ -169,8 +198,15 @@ const updateMailBody = () => {
   state.value.mailBody = mailDraft.value
 }
 
+// 准备回复：跳转到 Sender 模块
+const prepareReply = () => {
+  if (!mailDraft.value.trim()) return
+  updateMailBody()
+  activeModule.value = 'sender'
+}
+
 // ==================== Sender 模块逻辑 ====================
-const doSend = () => {
+const doSend = async () => {
   if (!recipient.value.trim()) {
     alert('请填写收件人')
     return
@@ -179,8 +215,20 @@ const doSend = () => {
     alert('请填写主题')
     return
   }
-  
-  alert('邮件发送成功（模拟）')
+  if (!state.value.mailBody.trim()) {
+    alert('邮件正文为空')
+    return
+  }
+
+  senderSending.value = true
+  try {
+    await sendEmail(recipient.value, subject.value, state.value.mailBody)
+    alert('邮件发送成功！')
+  } catch (error) {
+    alert('发送失败: ' + error.message)
+  } finally {
+    senderSending.value = false
+  }
 }
 
 // ==================== 全屏逻辑 ====================
@@ -287,8 +335,10 @@ onUnmounted(() => {
           @click="doSummary"
           :disabled="summaryLoading || !summaryRawInput.trim()"
         >
-          {{ summaryLoading ? '处理中...' : '智能总结并生成提示词' }}
+          {{ summaryLoading ? 'AI 处理中...' : '智能总结并生成提示词' }}
         </button>
+
+        <div v-if="summaryError" class="error-message">{{ summaryError }}</div>
         
         <!-- 横向排布的结果区域 -->
         <div class="results-row">
@@ -327,7 +377,7 @@ onUnmounted(() => {
               </option>
             </select>
             
-            <label class="field-label">AI 补充提示词</label>
+            <label class="field-label">合并新提示词（将与 Skill 提示词合并生成回复）</label>
             <div class="prompt-row">
               <textarea
                 v-model="replacerPrompt"
@@ -338,10 +388,15 @@ onUnmounted(() => {
             </div>
             
             <div class="button-group">
-              <button class="btn btn-primary" @click="generateReplacerContent" :disabled="!replacerPrompt.trim()">
-                生成
+              <button class="btn btn-primary" @click="generateReplacerContent" :disabled="replacerLoading || !replacerPrompt.trim()">
+                {{ replacerLoading ? 'AI 生成中...' : '生成' }}
+              </button>
+              <button class="btn btn-secondary" @click="prepareReply" :disabled="!mailDraft.trim()">
+                准备回复
               </button>
             </div>
+
+            <div v-if="replacerError" class="error-message">{{ replacerError }}</div>
           </div>
           
           <div class="replacer-right">
@@ -385,8 +440,8 @@ onUnmounted(() => {
               >
             </div>
             
-            <button class="btn btn-send" @click="doSend">
-              发送
+            <button class="btn btn-send" @click="doSend" :disabled="senderSending">
+              {{ senderSending ? '发送中...' : '发送' }}
             </button>
           </div>
           
@@ -921,5 +976,16 @@ onUnmounted(() => {
 .preview-raw-full {
   padding: 0;
   background: transparent;
+}
+
+/* 错误提示 */
+.error-message {
+  color: #ef4444;
+  font-size: 12px;
+  margin-top: 6px;
+  padding: 6px 10px;
+  background: #fef2f2;
+  border: 1px solid #fecaca;
+  border-radius: 6px;
 }
 </style>
