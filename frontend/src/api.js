@@ -1,5 +1,6 @@
 /** API 服务层 — 统一管理所有后端请求 */
-const API_BASE = 'http://localhost:8080'
+// 开发环境使用 Vite 代理（无跨域），生产构建使用相对路径或本地后端
+const API_BASE = import.meta.env.DEV ? '' : 'http://localhost:8080'
 
 async function request(url, options = {}) {
   const response = await fetch(`${API_BASE}${url}`, {

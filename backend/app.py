@@ -1,11 +1,13 @@
 import yaml
 import json
 import os
+import asyncio
+from contextlib import asynccontextmanager
 from fastapi import FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel
 from typing import Dict, List, Any, Optional
-from datetime import datetime
+from datetime import datetime, timedelta
 import imaplib
 import email
 from email.header import decode_header
@@ -14,7 +16,20 @@ import re
 import base64
 from ai_service import summarize_and_polish, generate_reply
 
-app = FastAPI()
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    """应用启动时预热文件夹缓存"""
+    try:
+        config = load_config()
+        folders = await asyncio.to_thread(list_imap_folders, config)
+        set_cached_folders(folders)
+        print(f"[Startup] 已缓存 {len(folders)} 个文件夹")
+    except Exception as e:
+        print(f"[Startup] 预热文件夹缓存失败（将在首次请求时重试）: {e}")
+    yield
+
+
+app = FastAPI(lifespan=lifespan)
 
 app.add_middleware(
     CORSMiddleware,
@@ -29,6 +44,26 @@ CACHE_DIR = os.path.join(os.path.dirname(__file__), 'cache')
 
 if not os.path.exists(CACHE_DIR):
     os.makedirs(CACHE_DIR)
+
+# ==================== 文件夹缓存 ====================
+_folder_cache: Optional[Dict[str, str]] = None
+_folder_cache_time: Optional[datetime] = None
+FOLDER_CACHE_TTL = timedelta(minutes=5)
+
+
+def get_cached_folders() -> Optional[Dict[str, str]]:
+    """获取缓存的文件夹列表，过期返回 None"""
+    global _folder_cache, _folder_cache_time
+    if _folder_cache is not None and _folder_cache_time is not None:
+        if datetime.now() - _folder_cache_time < FOLDER_CACHE_TTL:
+            return _folder_cache
+    return None
+
+
+def set_cached_folders(folders: Dict[str, str]):
+    global _folder_cache, _folder_cache_time
+    _folder_cache = folders
+    _folder_cache_time = datetime.now()
 
 def load_config() -> Dict[str, Any]:
     with open(CONFIG_PATH, 'r', encoding='utf-8') as f:
@@ -222,6 +257,11 @@ def fetch_emails_via_imap(config: Dict[str, Any], folder: str = 'INBOX', limit: 
                     
                     plain_body, html_body = get_email_body(msg)
                     
+                    raw_text = raw_email.decode('utf-8', errors='ignore')
+                    # 限制 raw 长度避免缓存文件过大（2封邮件172KB → 截断到30KB）
+                    if len(raw_text) > 30000:
+                        raw_text = raw_text[:30000] + '\n\n... [已截断，完整内容请从IMAP重新获取]'
+
                     email_info = {
                         'id': email_id.decode(),
                         'subject': mail_subject,
@@ -230,7 +270,7 @@ def fetch_emails_via_imap(config: Dict[str, Any], folder: str = 'INBOX', limit: 
                         'date': msg['date'],
                         'body_plain': plain_body,
                         'body_html': html_body,
-                        'body_raw': raw_email.decode('utf-8', errors='ignore'),
+                        'body_raw': raw_text,
                         'fetched_at': datetime.now().isoformat()
                     }
                     emails.append(email_info)
@@ -255,8 +295,18 @@ async def get_emails(folder: str = 'INBOX'):
 
 @app.get('/folders')
 async def get_folders():
+    # 优先使用缓存
+    cached = get_cached_folders()
+    if cached is not None:
+        return {
+            'folders': list(cached.keys()),
+            'folder_map': cached
+        }
+
+    # 缓存过期或不存在，异步获取（不阻塞事件循环）
     config = load_config()
-    folders = list_imap_folders(config)
+    folders = await asyncio.to_thread(list_imap_folders, config)
+    set_cached_folders(folders)
     return {
         'folders': list(folders.keys()),
         'folder_map': folders
@@ -266,18 +316,25 @@ async def get_folders():
 async def fetch_emails(folder: str = None, limit: int = 50):
     config = load_config()
     protocol = config['email']['protocol']
-    
+
     if protocol == 'imap':
-        # 获取所有文件夹
-        folders = list_imap_folders(config)
-        
+        # 异步获取文件夹（使用缓存或 IMAP）
+        cached = get_cached_folders()
+        if cached is not None:
+            folders = cached
+        else:
+            folders = await asyncio.to_thread(list_imap_folders, config)
+            set_cached_folders(folders)
+
         results = []
-        # 遍历所有文件夹收取邮件
+        # 遍历所有文件夹收取邮件（使用线程池避免阻塞事件循环）
         for folder_name in folders.keys():
             if folder and folder_name != folder:
                 continue
             try:
-                emails = fetch_emails_via_imap(config, folder_name, limit)
+                emails = await asyncio.to_thread(
+                    fetch_emails_via_imap, config, folder_name, limit
+                )
                 save_emails(emails, folder_name)
                 results.append({
                     'folder': folder_name,
@@ -285,7 +342,7 @@ async def fetch_emails(folder: str = None, limit: int = 50):
                 })
             except Exception as e:
                 print(f'Failed to fetch {folder_name}: {e}')
-        
+
         return {
             'message': f'Successfully fetched {len(results)} folders',
             'results': results
@@ -294,28 +351,30 @@ async def fetch_emails(folder: str = None, limit: int = 50):
         raise HTTPException(status_code=400, detail=f'Unsupported protocol: {protocol}')
 
 @app.post('/emails/send')
-async def send_email(to: str, subject: str, body: str):
+async def send_email_endpoint(to: str, subject: str, body: str):
     config = load_config()
     smtp_config = config['email']['smtp']
-    
-    try:
+
+    def _send_sync():
         if smtp_config['ssl']:
             server = smtplib.SMTP_SSL(smtp_config['host'], smtp_config['port'])
         else:
             server = smtplib.SMTP(smtp_config['host'], smtp_config['port'])
             server.starttls()
-        
+
         server.login(smtp_config['username'], smtp_config['password'])
-        
+
         msg = email.message.EmailMessage()
         msg['From'] = smtp_config['username']
         msg['To'] = to
         msg['Subject'] = subject
         msg.set_content(body)
-        
+
         server.send_message(msg)
         server.quit()
-        
+
+    try:
+        await asyncio.to_thread(_send_sync)
         return {'message': 'Email sent successfully'}
     except Exception as e:
         raise HTTPException(status_code=500, detail=f'SMTP error: {str(e)}')
